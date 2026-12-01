@@ -86,10 +86,53 @@ IMPORT_RE = re.compile(
 COMMENT_ONLY = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 
 
+def _blank_match(m: re.Match) -> str:
+    s = m.group(0)
+    # Comments: blank fully (no interpolation inside comments).
+    if s.startswith("//") or s.startswith("/*"):
+        return re.sub(r"[^\n]", " ", s)
+    # Raw strings have no interpolation in Dart: blank fully.
+    if s.startswith("r'") or s.startswith('r"') or s.startswith("r'''") or s.startswith('r"""'):
+        return re.sub(r"[^\n]", " ", s)
+    # Non-raw strings: preserve ${...} and $identifier code so that a
+    # function called via interpolation (e.g. 'Clears after ${_fmt(x)}')
+    # is correctly seen as used. Plain literal text stays blanked.
+    out: list[str] = []
+    i = 0
+    while i < len(s):
+        if s[i:i + 2] == "${":
+            depth = 1
+            j = i + 2
+            while j < len(s) and depth > 0:
+                if s[j] == "{":
+                    depth += 1
+                elif s[j] == "}":
+                    depth -= 1
+                j += 1
+            out.append("  ")
+            out.append(s[i + 2:j - 1])
+            out.append(" ")
+            i = j
+        elif s[i] == "$" and i + 1 < len(s) and (s[i + 1].isalpha() or s[i + 1] == "_"):
+            j = i + 1
+            while j < len(s) and (s[j].isalnum() or s[j] == "_"):
+                j += 1
+            out.append(" ")
+            out.append(s[i + 1:j])
+            i = j
+        else:
+            out.append("\n" if s[i] == "\n" else " ")
+            i += 1
+    return "".join(out)
+
+
 def blanked(src: str) -> str:
-    """Replace comments and string literals with spaces, keeping line breaks."""
-    return COMMENT_OR_STRING.sub(
-        lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
+    """Replace comments and string literals with spaces, keeping line breaks.
+
+    String interpolation code (${...} / $identifier) is preserved so that
+    functions called inside an interpolated string count as used.
+    """
+    return COMMENT_OR_STRING.sub(_blank_match, src)
 
 
 def without_comments(src: str) -> str:
