@@ -41,7 +41,28 @@ class PhotoStorageService {
     if (expectedRoom != null && room != expectedRoom) {
       throw const FormatException('Photo belongs to another room.');
     }
-    return mediaUri(room, uri.queryParameters['object'] ?? '');
+    final result = mediaUri(room, uri.queryParameters['object'] ?? '');
+    final message = uri.queryParameters['message'];
+    if (message != null &&
+        !RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(message)) {
+      throw const FormatException('Invalid photo message reference.');
+    }
+    return message == null
+        ? result
+        : result.replace(
+            queryParameters: {...result.queryParameters, 'message': message},
+          );
+  }
+
+  /// Binds a completed upload to the immutable Firebase message key.
+  static String bindMessage(String url, String room, String message) {
+    final uri = checkedUri(url, expectedRoom: room);
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(message)) {
+      throw const FormatException('Invalid photo message reference.');
+    }
+    return uri
+        .replace(queryParameters: {...uri.queryParameters, 'message': message})
+        .toString();
   }
 
   /// Keeps the message schema compatible with existing room path checks.
@@ -105,7 +126,8 @@ class PhotoStorageService {
         if (response.statusCode < 200 || response.statusCode >= 300) {
           final reason = switch (response.statusCode) {
             401 || 403 => 'Secure room access required. Reopen the chat.',
-            404 => 'This photo is no longer available.',
+            404 || 410 => 'This photo is no longer available.',
+            409 => 'This photo needs an updated message reference.',
             413 => 'Choose a photo smaller than 5 MB.',
             429 => 'Photo quota reached. Try again later.',
             _ => 'Photo service unavailable. Try again later.',

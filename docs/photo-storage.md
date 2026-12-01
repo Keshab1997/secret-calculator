@@ -42,4 +42,28 @@ already obtained by a participant cannot be recalled.
 Redeploy the checked-in function with `verify_jwt = false` using Supabase CLI
 or the connector. Apply the SQL migration only to a fresh deployment; it has
 already been applied to the project above. The checked-in function is the same
-REST-only implementation as deployed v2, with expanded formatting/comments.
+REST-only implementation as deployed v3, with expanded formatting/comments.
+
+
+## Message binding / server expiry (gateway v3)
+
+New photo URLs include a `message` parameter, set to the pushed RTDB message
+key by FirebaseService before the message write. The gateway checks the live
+message at that exact path with the caller's Firebase token and matches its
+stored photo room, object, endpoint and message key. Deleted or expired messages
+cannot authorize a new photo download. Expiry uses gateway time and the earlier
+of the stored explicit expiry and timestamp + allowed duration. An unavailable
+Firebase backend or invalid timestamp fails closed. Expired-photo requests also
+attempt Storage deletion; this is lazy cleanup, NOT a scheduled/offline sweep.
+
+Unbound Supabase photo references from the pre-release v1/v2 protocol now fail
+closed with 409; they are not silently granted an expiry bypass. Existing Firebase
+Storage photos still follow the legacy path. If pre-release Supabase photos were
+actually sent before v3, their references need migration before those photos can
+be viewed again. No migration or data deletion of those objects was performed.
+
+The server never physically deletes an object merely because an arbitrary
+message key is missing or mismatched. Local regression tests execute the actual
+handler with mocked Firebase/Storage responses: `node --test
+supabase/tests/chat-media.test.cjs`. Those tests are NOT a successful live-pair
+acceptance test. Valid-token cross-room denial is mocked, not live-verified.

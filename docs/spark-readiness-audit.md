@@ -60,5 +60,22 @@ app/git, change Firebase rules to public, or trust an unsigned UID/room claim.
    revoked-member rejection; large upload rejection; retry on offline network.
 3. Expiry and orphan reconciliation with offline devices, bounded batches,
    retry/idempotency and explicit retention semantics.
-4. Verify CI conclusion for the new pinned-SDK commit; local tests are not CI.
+4. SDK-pin CI #27 succeeded for 080d942. New message-binding changes require their own CI conclusion.
 5. Only then call the app Spark-ready / release-ready.
+
+
+## Access boundary verified
+
+GitHub Actions secret metadata request returned HTTP 403 (resource not accessible
+by integration). This does NOT mean the repository has no secrets. No secret
+values were requested, printed, exported or copied. Firebase billing/deployment
+state and privileged server credentials remain unverified/unavailable.
+
+To preserve Firebase Auth/RTDB during the migration, the owner must provision a
+dedicated Firebase service account with only the required database and messaging
+permissions through a secure secret channel. Store its JSON directly in the
+Supabase project's Edge Function Secrets dashboard as
+`FIREBASE_SERVICE_ACCOUNT_JSON`. Do not paste it into chat, upload it as an
+attachment, commit it, or embed it in Flutter. The migration implementation and
+transaction/security verification still remain after credential provisioning;
+adding a secret alone does not migrate the application.

@@ -1113,9 +1113,14 @@ class FirebaseService {
     final encryptedReply = (replyToText != null && replyToText.isNotEmpty)
         ? _encryption.encrypt(replyToText)
         : null;
-    await chatRef.push().set({
+    final messageRef = chatRef.push();
+    final boundImageUrl =
+        imageUrl != null && PhotoStorageService.isMediaUrl(imageUrl)
+        ? PhotoStorageService.bindMessage(imageUrl, _roomId!, messageRef.key!)
+        : imageUrl;
+    await messageRef.set({
       'text': encryptedText,
-      'imageUrl': imageUrl,
+      'imageUrl': boundImageUrl,
       'imagePath': imagePath,
       'timestamp': ServerValue.timestamp,
       'senderId': _peerId,

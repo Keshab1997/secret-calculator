@@ -44,6 +44,33 @@ void main() {
     );
   });
 
+  test('message binding survives download URI validation', () {
+    final url = PhotoStorageService.mediaUri('ABC123', object).toString();
+    final bound = PhotoStorageService.bindMessage(
+      url,
+      'ABC123',
+      '-message_key123',
+    );
+    expect(
+      PhotoStorageService.checkedUri(bound).queryParameters['message'],
+      '-message_key123',
+    );
+    expect(
+      PhotoStorageService.messagePath(bound, 'ABC123'),
+      'images/ABC123/$object',
+    );
+    for (final key in ['', '../other', 'key/child', 'key.json']) {
+      expect(
+        () => PhotoStorageService.bindMessage(url, 'ABC123', key),
+        throwsFormatException,
+      );
+    }
+    expect(
+      () => PhotoStorageService.bindMessage(url, 'DEF456', 'valid'),
+      throwsFormatException,
+    );
+  });
+
   test('rejects invalid rooms and storage path traversal', () {
     for (final room in ['', '../ABC', 'abc123', 'ABC123/DEF456']) {
       expect(
