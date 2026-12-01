@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createECDH, randomBytes, timingSafeEqual } from "node:crypto";
 
 const roomIdPattern = /^[A-Z0-9]{6}$/;
