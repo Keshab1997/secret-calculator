@@ -17,6 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import 'encryption_service.dart';
 import 'key_agreement_service.dart';
 import 'photo_storage_service.dart';
+import 'spark_functions_service.dart';
 
 part 'profile_service.dart';
 part 'call_service.dart';
@@ -255,10 +256,7 @@ class FirebaseService {
     return db;
   }
 
-  FirebaseFunctions get _functions => FirebaseFunctions.instanceFor(
-    app: Firebase.app(),
-    region: functionRegion,
-  );
+  SparkFunctionsService get _functions => SparkFunctionsService();
 
   /// Generates a random 6-character room code from [codeAlphabet].
   static String generateRoomCode() {

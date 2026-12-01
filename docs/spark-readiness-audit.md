@@ -1,5 +1,10 @@
 # Spark-readiness audit — 2026-12-02
 
+> Update: the seven pairing/identity callables have now been migrated and
+> live-smoke-tested through Supabase. See `spark-pairing.md` for current scope.
+> The source-audit table below records the pre-migration state. Background
+> push and scheduled expiry/orphan cleanup remain outstanding.
+
 ## Verdict: NOT fully Spark-ready
 
 This is a source audit, not a live inspection of the Firebase project's billing
@@ -79,3 +84,16 @@ Supabase project's Edge Function Secrets dashboard as
 attachment, commit it, or embed it in Flutter. The migration implementation and
 transaction/security verification still remain after credential provisioning;
 adding a secret alone does not migrate the application.
+
+
+## Pairing migration completed
+
+The owner provisioned the correct Firebase service account in Supabase. A
+server-side credential check verified JSON/project/key, OAuth token minting and
+RTDB read access without returning any credential values. Subsequent isolated
+backend smoke tests also verified writes, ETag transactions and root PATCHes.
+All seven mobile pairing/identity/unpair callables now point to spark-pairing;
+the former credential blocker and callable-migration gate are resolved.
+
+CI #28 succeeded for the earlier photo-binding commit 7508ce9. The current
+pairing/app-switch batch requires its own CI result. No paid service was enabled.

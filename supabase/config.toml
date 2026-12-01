@@ -2,3 +2,7 @@
 # Firebase RTDB validates the bearer token AND room membership in the handler.
 # Supabase's JWT gateway cannot validate Firebase JWTs; do not enable it here.
 verify_jwt = false
+
+[functions.spark-pairing]
+# Handler verifies Firebase RS256 JWT signature, project, issuer and expiry.
+verify_jwt = false
