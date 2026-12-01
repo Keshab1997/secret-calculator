@@ -17,6 +17,8 @@ import 'package:path_provider/path_provider.dart';
 import 'encryption_service.dart';
 import 'key_agreement_service.dart';
 
+part 'profile_service.dart';
+
 /// A photo upload that failed with a reason worth showing the person who
 /// sent it.
 class MediaUploadException implements Exception {
@@ -68,14 +70,10 @@ class FirebaseService {
   static final RegExp _validPersonalIdPattern = RegExp(r'^[A-HJ-NP-Z2-9]{10}$');
   static final RegExp _validPasscodePattern = RegExp(r'^[0-9]{4,8}$');
   static final RegExp _validRoomSecretPattern = RegExp(r'^[A-Za-z0-9_-]{43}$');
-  static final RegExp _validContactRequestIdPattern = RegExp(
-    r'^[A-Za-z0-9_-]{22}$',
-  );
 
   final Map<String, String> _pairedRooms = {};
   final Map<String, String> _roomSecrets = {};
   final Set<String> _contactRooms = {};
-  final Map<String, Future<String>> _contactAcceptanceOperations = {};
   final Map<String, String>? _secureStorageOverride;
   bool _needsRePair = false;
   Map<String, String> _profile = {
@@ -90,10 +88,6 @@ class FirebaseService {
   Future<String>? _personalIdFetch;
   bool _personalIdVerified = false;
   DatabaseReference? _chatRef;
-  StreamSubscription<DatabaseEvent>? _contactLinksSubscription;
-  StreamSubscription<DatabaseEvent>? _databaseConnectionSubscription;
-  Future<void> _contactDirectoryQueue = Future<void>.value();
-  bool _contactsServerConfirmed = false;
   String? _roomId;
   final ValueNotifier<int> contactRevisionNotifier = ValueNotifier(0);
   bool _isPaired = false;
@@ -102,8 +96,6 @@ class FirebaseService {
   bool? _lastWrittenTyping;
   String? _lastWrittenStatusRoom;
   bool _persistenceConfigured = false;
-  final Map<String, ({String cipher, Map<String, String> profile})>
-  _partnerProfileCache = {};
   String _customPasscode = defaultPasscode;
   String? _decoyPasscode;
   bool _biometricEnabled = false;
@@ -118,6 +110,7 @@ class FirebaseService {
   );
   String? _lastSeenRelease;
   final EncryptionService _encryption = EncryptionService();
+  late final ProfileService _profileService = ProfileService(this);
 
   /// When set, the next [sendMessage] throws this instead of writing: the
   /// failure bubble and its retry need a testable seam, and this is the
@@ -665,13 +658,6 @@ class FirebaseService {
     }
   }
 
-  static String _contactRequestPrivateStorageKey(String requestId) =>
-      'contact_request_private_v1_$requestId';
-  static String _acceptContactPrivateStorageKey(String requestId) =>
-      'contact_accept_private_v1_$requestId';
-  static String _acceptContactPublicStorageKey(String requestId) =>
-      'contact_accept_public_v1_$requestId';
-
   /// Gets the per-install Personal ID from the authenticated server record.
   Future<String> getOrCreatePersonalId() {
     final knownId = _personalId;
@@ -709,379 +695,26 @@ class FirebaseService {
   }
 
   /// Incoming requests are readable only to this installation's Auth UID.
-  /// Broadcast on purpose: the underlying onValue is a single-subscription
-  /// generator stream, and the pairing screen stores this once for a
-  /// StreamBuilder that can remount (rows appearing above it reshape the
-  /// list). A second listen to the stored instance would throw
-  /// "Bad state: Stream has already been listened to".
-  Stream<DatabaseEvent> incomingContactRequests() {
-    final uid = authUid;
-    if (Firebase.apps.isEmpty || uid == null) return const Stream.empty();
-    return _db.ref('users/$uid/requests').onValue.asBroadcastStream();
-  }
+  Stream<DatabaseEvent> incomingContactRequests() =>
+      _profileService.incomingContactRequests();
 
   /// Tracks the current installation's outgoing request statuses.
-  Stream<DatabaseEvent> sentContactRequests() {
-    final uid = authUid;
-    if (Firebase.apps.isEmpty || uid == null) return const Stream.empty();
-    // Broadcast for the same remount reason as incomingContactRequests().
-    return _db.ref('users/$uid/sentRequests').onValue.map((event) {
-      final raw = event.snapshot.value;
-      if (raw is Map) {
-        for (final entry in raw.values) {
-          if (entry is Map && entry['status'] == 'rejected') {
-            final requestId = entry['requestId'];
-            if (requestId is String) {
-              unawaited(discardContactRequestKey(requestId));
-            }
-          }
-        }
-      }
-      return event;
-    }).asBroadcastStream();
-  }
+  Stream<DatabaseEvent> sentContactRequests() =>
+      _profileService.sentContactRequests();
 
-  /// Sends an approval request to the owner of [enteredPersonalId].
-  Future<String> sendContactRequest(String enteredPersonalId) async {
-    final personalId = normalizePersonalId(enteredPersonalId);
-    if (personalId == null) {
-      throw const FormatException('Enter a valid 10-character Personal ID.');
-    }
-    // Wait for the same in-flight anonymous sign-in the Personal ID needs: a
-    // request sent right after opening pairing must not be rejected for a uid
-    // that is about to exist.
-    await ensureAuthenticated();
-    _requireAuthenticatedUid();
-    await getOrCreatePersonalId();
-    final requestId = base64UrlEncode(
-      List<int>.generate(16, (_) => _random.nextInt(256)),
-    ).replaceAll('=', '');
-    final keyPair = KeyAgreementService.generateKeyPair();
-    await _writeProtectedValue(
-      _contactRequestPrivateStorageKey(requestId),
-      keyPair.privateKey,
-    );
-    try {
-      await _functions.httpsCallable('sendContactRequest').call<dynamic>({
-        'personalId': personalId,
-        'requestId': requestId,
-        'peerId': _peerId,
-        'publicKey': keyPair.publicKey,
-      });
-      return requestId;
-    } on FirebaseFunctionsException catch (error) {
-      if (!_mayHaveCommittedContactRequest(error.code)) {
-        await _deleteProtectedValue(
-          _contactRequestPrivateStorageKey(requestId),
-        );
-      }
-      rethrow;
-    }
-  }
+  Future<String> sendContactRequest(String enteredPersonalId) =>
+      _profileService.sendContactRequest(enteredPersonalId);
 
-  static bool _mayHaveCommittedContactRequest(String code) => const {
-    'cancelled',
-    'deadline-exceeded',
-    'internal',
-    'unknown',
-    'unavailable',
-  }.contains(code);
+  Future<String> acceptContactRequest(String requestId) =>
+      _profileService.acceptContactRequest(requestId);
 
-  /// Accepts a pending request, derives/stores the room key locally, then
-  /// opens the new private conversation. No room secret is sent to Functions.
-  Future<String> acceptContactRequest(String requestId) async {
-    if (!_validContactRequestIdPattern.hasMatch(requestId)) {
-      throw const FormatException('Invalid contact request ID.');
-    }
-    final pending = _contactAcceptanceOperations[requestId];
-    if (pending != null) return pending;
-    final operation = _acceptContactRequestInternal(requestId);
-    _contactAcceptanceOperations[requestId] = operation;
-    try {
-      return await operation;
-    } finally {
-      _contactAcceptanceOperations.remove(requestId);
-    }
-  }
+  Future<void> discardContactRequestKey(String requestId) =>
+      _profileService.discardContactRequestKey(requestId);
 
-  Future<String> _acceptContactRequestInternal(String requestId) async {
-    _requireAuthenticatedUid();
-    var privateKey = await _readProtectedValue(
-      _acceptContactPrivateStorageKey(requestId),
-    );
-    var publicKey = await _readProtectedValue(
-      _acceptContactPublicStorageKey(requestId),
-    );
-    if (privateKey == null || publicKey == null) {
-      await _deleteProtectedValue(_acceptContactPrivateStorageKey(requestId));
-      await _deleteProtectedValue(_acceptContactPublicStorageKey(requestId));
-      final keyPair = KeyAgreementService.generateKeyPair();
-      await _writeProtectedValue(
-        _acceptContactPrivateStorageKey(requestId),
-        keyPair.privateKey,
-      );
-      await _writeProtectedValue(
-        _acceptContactPublicStorageKey(requestId),
-        keyPair.publicKey,
-      );
-      privateKey = keyPair.privateKey;
-      publicKey = keyPair.publicKey;
-    }
+  Future<void> rejectContactRequest(String requestId) =>
+      _profileService.rejectContactRequest(requestId);
 
-    final result = await _functions
-        .httpsCallable('acceptContactRequest')
-        .call<dynamic>({
-          'requestId': requestId,
-          'peerId': _peerId,
-          'publicKey': publicKey,
-        });
-    final raw = result.data;
-    if (raw is! Map) throw StateError('The server returned invalid room data.');
-    final contact = Map<String, dynamic>.from(raw);
-    final roomId = contact['roomId'];
-    final otherPublicKey = contact['otherPublicKey'];
-    if (roomId is! String ||
-        !isValidRoomCode(roomId) ||
-        otherPublicKey is! String) {
-      throw StateError('The server returned invalid contact keys.');
-    }
-    var secret = _roomSecrets[roomId];
-    secret ??= await _readProtectedValue(_roomSecretStorageKey(roomId));
-    if (secret == null || !_validRoomSecretPattern.hasMatch(secret)) {
-      if (contact['selfPublicKey'] != publicKey) {
-        throw StateError(
-          'The approved key is not available on this device. Restart pairing.',
-        );
-      }
-      secret = KeyAgreementService.deriveRoomSecret(
-        privateKey: privateKey,
-        peerPublicKey: otherPublicKey,
-        roomId: roomId,
-      );
-    }
-    await _writeProtectedValue(_roomSecretStorageKey(roomId), secret);
-    _roomSecrets[roomId] = secret;
-    await _deleteProtectedValue(_acceptContactPrivateStorageKey(requestId));
-    await _deleteProtectedValue(_acceptContactPublicStorageKey(requestId));
-    if (!await _queueContactLinkFromServer(roomId)) {
-      throw StateError('This contact was unlinked before setup completed.');
-    }
-    await selectRoom(roomId);
-    await markRoomPaired();
-    return roomId;
-  }
-
-  /// Removes an unused, rejected request's local ECDH private scalar.
-  Future<void> discardContactRequestKey(String requestId) async {
-    if (!_validContactRequestIdPattern.hasMatch(requestId)) return;
-    await _deleteProtectedValue(_contactRequestPrivateStorageKey(requestId));
-  }
-
-  /// Declines a request without creating a room or contact entry.
-  Future<void> rejectContactRequest(String requestId) async {
-    if (!_validContactRequestIdPattern.hasMatch(requestId)) {
-      throw const FormatException('Invalid contact request ID.');
-    }
-    _requireAuthenticatedUid();
-    await _functions.httpsCallable('rejectContactRequest').call<dynamic>({
-      'requestId': requestId,
-    });
-    await _deleteProtectedValue(_acceptContactPrivateStorageKey(requestId));
-    await _deleteProtectedValue(_acceptContactPublicStorageKey(requestId));
-  }
-
-  Future<bool> _queueContactLinkFromServer(String roomId) {
-    var linked = false;
-    final uid = _requireAuthenticatedUid();
-    final next = _contactDirectoryQueue.then((_) async {
-      final snapshot = await _db.ref('users/$uid/contacts/$roomId').get();
-      if (!snapshot.exists || snapshot.value is! Map) return;
-      linked = true;
-      final data = Map<String, dynamic>.from(snapshot.value as Map);
-      if (await _applyContactLink(roomId, data)) {
-        contactRevisionNotifier.value += 1;
-        await _saveState();
-      }
-    });
-    _contactDirectoryQueue = next.catchError((Object _) {});
-    return next.then((_) => linked);
-  }
-
-  Future<void> _queueContactDirectory(
-    Object? value, {
-    bool allowPruning = true,
-  }) {
-    final next = _contactDirectoryQueue.then(
-      (_) => _applyContactDirectory(value, allowPruning: allowPruning),
-    );
-    _contactDirectoryQueue = next.catchError((Object _) {});
-    return next;
-  }
-
-  Future<void> _ensurePersonalIdBestEffort() async {
-    try {
-      await getOrCreatePersonalId();
-    } catch (_) {
-      // Pairing screen can retry when this installation comes back online.
-    }
-  }
-
-  Future<void> _startContactSync() async {
-    final uid = authUid;
-    if (Firebase.apps.isEmpty || uid == null) return;
-    unawaited(_ensurePersonalIdBestEffort());
-    final reference = _db.ref('users/$uid/contacts');
-    try {
-      _contactLinksSubscription ??= reference.onValue.listen(
-        (event) => unawaited(
-          _queueContactDirectory(
-            event.snapshot.value,
-            allowPruning: _contactsServerConfirmed,
-          ).catchError((Object _) {}),
-        ),
-        onError: (Object _) {},
-      );
-      _databaseConnectionSubscription ??= _db
-          .ref('.info/connected')
-          .onValue
-          .listen((event) {
-            _contactsServerConfirmed = event.snapshot.value == true;
-            if (_contactsServerConfirmed) {
-              unawaited(_refreshContactDirectory(reference));
-            }
-          }, onError: (Object _) {});
-      _contactsServerConfirmed =
-          (await _db.ref('.info/connected').get()).value == true;
-      final snapshot = await reference.get();
-      await _queueContactDirectory(
-        snapshot.value,
-        allowPruning: _contactsServerConfirmed,
-      );
-    } catch (_) {
-      // The app remains usable while the user prepares to deploy database rules.
-    }
-  }
-
-  Future<void> _refreshContactDirectory(DatabaseReference reference) async {
-    try {
-      final snapshot = await reference.get();
-      await _queueContactDirectory(snapshot.value, allowPruning: true);
-    } catch (_) {}
-  }
-
-  Future<void> _applyContactDirectory(
-    Object? value, {
-    bool allowPruning = true,
-  }) async {
-    final records = value is Map ? value : const <Object?, Object?>{};
-    final serverRoomIds = <String>{};
-    var changed = false;
-    for (final entry in records.entries) {
-      final roomId = entry.key?.toString().trim().toUpperCase();
-      final raw = entry.value;
-      if (roomId == null || !isValidRoomCode(roomId) || raw is! Map) continue;
-      serverRoomIds.add(roomId);
-      final data = Map<String, dynamic>.from(raw);
-      if (await _applyContactLink(roomId, data)) changed = true;
-    }
-
-    if (allowPruning) {
-      final staleRooms = _contactRooms.difference(serverRoomIds).toList();
-      for (final roomId in staleRooms) {
-        _contactRooms.remove(roomId);
-        _pairedRooms.remove(roomId);
-        _roomSecrets.remove(roomId);
-        _partnerProfileCache.remove(roomId);
-        await _deleteProtectedValue(_roomSecretStorageKey(roomId));
-        if (_roomId == roomId) {
-          _roomId = null;
-          _chatRef = null;
-          _isPaired = false;
-          _encryption.resetKey();
-        }
-        changed = true;
-      }
-    }
-    if (changed) {
-      contactRevisionNotifier.value += 1;
-      await _saveState();
-      try {
-        await _publishProfile();
-      } catch (_) {}
-      await registerFcmToken();
-    }
-  }
-
-  Future<bool> _applyContactLink(
-    String roomId,
-    Map<String, dynamic> data,
-  ) async {
-    final otherPersonalId = data['otherPersonalId'];
-    final otherPublicKey = data['otherPublicKey'];
-    final requestId = data['requestId'];
-    if (otherPersonalId is! String ||
-        !isValidPersonalId(otherPersonalId) ||
-        otherPublicKey is! String ||
-        requestId is! String ||
-        !_validContactRequestIdPattern.hasMatch(requestId)) {
-      return false;
-    }
-
-    final alreadyRegistered =
-        _contactRooms.contains(roomId) &&
-        _pairedRooms.containsKey(roomId) &&
-        _roomSecrets.containsKey(roomId);
-    var secret = _roomSecrets[roomId];
-    if (secret == null || !_validRoomSecretPattern.hasMatch(secret)) {
-      secret = await _readProtectedValue(_roomSecretStorageKey(roomId));
-    }
-    if (secret == null || !_validRoomSecretPattern.hasMatch(secret)) {
-      final requesterPrivateKey = await _readProtectedValue(
-        _contactRequestPrivateStorageKey(requestId),
-      );
-      final acceptorPrivateKey = await _readProtectedValue(
-        _acceptContactPrivateStorageKey(requestId),
-      );
-      try {
-        if (requesterPrivateKey != null) {
-          secret = KeyAgreementService.deriveRoomSecret(
-            privateKey: requesterPrivateKey,
-            peerPublicKey: otherPublicKey,
-            roomId: roomId,
-          );
-          await _deleteProtectedValue(
-            _contactRequestPrivateStorageKey(requestId),
-          );
-        } else if (acceptorPrivateKey != null) {
-          secret = KeyAgreementService.deriveRoomSecret(
-            privateKey: acceptorPrivateKey,
-            peerPublicKey: otherPublicKey,
-            roomId: roomId,
-          );
-          await _deleteProtectedValue(
-            _acceptContactPrivateStorageKey(requestId),
-          );
-          await _deleteProtectedValue(
-            _acceptContactPublicStorageKey(requestId),
-          );
-        }
-      } on FormatException {
-        return false;
-      }
-      if (secret == null) return false;
-      await _writeProtectedValue(_roomSecretStorageKey(roomId), secret);
-    }
-
-    _roomSecrets[roomId] = secret;
-    _contactRooms.add(roomId);
-    _pairedRooms[roomId] = 'Contact ${formatPersonalId(otherPersonalId)}';
-    if (_roomId == roomId) _encryption.setRoomKey(secret);
-    if (!alreadyRegistered) {
-      _partnerProfileCache.remove(roomId);
-      return true;
-    }
-    return false;
-  }
+  Future<void> _startContactSync() => _profileService.startContactSync();
 
   /// Switches the messaging side between system / light / dark.
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -1359,70 +992,17 @@ class FirebaseService {
     await _saveState();
   }
 
-  Future<void> saveProfile(Map<String, String> profile) async {
-    final name = (profile['name'] ?? '').trim();
-    if (name.isEmpty || name.length > 40) {
-      throw ArgumentError('Name must be 1–40 characters');
-    }
-    if ((profile['about'] ?? '').length > 140) {
-      throw ArgumentError('About must be at most 140 characters');
-    }
-    _profile = Map.of(profile)..['name'] = name;
-    await _saveState(strict: true);
-    await _publishProfile();
-  }
+  Future<void> saveProfile(Map<String, String> profile) =>
+      _profileService.saveProfile(profile);
 
-  Future<void> _publishProfile() async {
-    if (Firebase.apps.isEmpty) return;
-    for (final room in _pairedRooms.keys.toList()) {
-      final secret = _roomSecrets[room];
-      if (secret == null) continue;
-      final cipher = EncryptionService.withPassphrase(secret);
-      await _db
-          .ref('rooms/$room/profiles/$_peerId')
-          .set(cipher.encrypt(jsonEncode(_profile)));
-    }
-  }
+  Future<void> _publishProfile() => _profileService._publishProfile();
 
   /// Decrypts a list preview with that room's locally protected secret.
-  String decryptTextForRoom(String room, String ciphertext) {
-    final secret = _roomSecrets[room];
-    if (secret == null) throw const FormatException('Missing room key.');
-    return EncryptionService.withPassphrase(secret).decrypt(ciphertext);
-  }
+  String decryptTextForRoom(String room, String ciphertext) =>
+      _profileService.decryptTextForRoom(room, ciphertext);
 
-  Map<String, String> partnerProfile(String room, Object? rawProfiles) {
-    if (rawProfiles is! Map) return const {};
-    for (final entry in rawProfiles.entries) {
-      if (entry.key == _peerId || entry.value is! String) continue;
-      final cipherText = entry.value as String;
-      final cacheKey = '$room:${entry.key}';
-      final cached = _partnerProfileCache[cacheKey];
-      if (cached != null && cached.cipher == cipherText) {
-        return cached.profile;
-      }
-      try {
-        final secret = _roomSecrets[room];
-        if (secret == null) return const {};
-        final value = jsonDecode(
-          EncryptionService.withPassphrase(secret).decrypt(cipherText),
-        );
-        if (value is Map) {
-          final parsed = Map<String, String>.unmodifiable(
-            value.map((k, v) => MapEntry(k.toString(), v.toString())),
-          );
-          _partnerProfileCache[cacheKey] = (
-            cipher: cipherText,
-            profile: parsed,
-          );
-          return parsed;
-        }
-      } catch (_) {
-        /* Older clients may not have published a profile. */
-      }
-    }
-    return const {};
-  }
+  Map<String, String> partnerProfile(String room, Object? rawProfiles) =>
+      _profileService.partnerProfile(room, rawProfiles);
 
   /// How many recent messages the paired-directory screen keeps per room, so
   /// opening the directory never downloads full message history.

@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:calculator/services/encryption_service.dart';
 import 'package:calculator/services/firebase_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -74,5 +78,89 @@ void main() {
         expect(service.peerId, isNot(equals(service.getShortCode())));
       },
     );
+  });
+  group('ProfileService facade', () {
+    late Directory directory;
+    late File state;
+    late FirebaseService service;
+
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('profile-service-test-');
+      state = File('${directory.path}/state.json');
+      service = FirebaseService.forTesting(state);
+    });
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    test(
+      'validates, copies and persists a profile through the facade',
+      () async {
+        final input = {'name': '  Alice  ', 'about': 'Hello'};
+        await service.saveProfile(input);
+        input['name'] = 'Changed';
+        expect(service.profile, {'name': 'Alice', 'about': 'Hello'});
+        await expectLater(
+          service.saveProfile({'name': ' '}),
+          throwsArgumentError,
+        );
+        await expectLater(
+          service.saveProfile({'name': 'x' * 41}),
+          throwsArgumentError,
+        );
+        await expectLater(
+          service.saveProfile({'name': 'Alice', 'about': 'x' * 141}),
+          throwsArgumentError,
+        );
+        expect(service.profile['name'], 'Alice');
+        final restored = FirebaseService.forTesting(state);
+        await restored.loadSavedState();
+        expect(restored.profile, {'name': 'Alice', 'about': 'Hello'});
+      },
+    );
+
+    test('decrypts room previews and partner profiles with the right key', () {
+      const secret = 'unit-test-room-secret';
+      service.setRoomIdForTesting('AB23CD', secret: secret);
+      final cipher = EncryptionService.withPassphrase(secret);
+      final text = cipher.encrypt('Hello');
+      expect(service.decryptTextForRoom('AB23CD', text), 'Hello');
+      expect(
+        () => service.decryptTextForRoom('EF45GH', text),
+        throwsFormatException,
+      );
+      final encoded = cipher.encrypt(
+        jsonEncode({'name': 'Partner', 'about': 'Hi'}),
+      );
+      expect(
+        service.partnerProfile('AB23CD', {'peer': encoded})['name'],
+        'Partner',
+      );
+      expect(
+        service.partnerProfile('AB23CD', {service.peerId: encoded}),
+        isEmpty,
+      );
+      expect(service.partnerProfile('EF45GH', {'peer': encoded}), isEmpty);
+      expect(
+        service.partnerProfile('AB23CD', {'peer': 'bad ciphertext'}),
+        isEmpty,
+      );
+    });
+
+    test('contact facade rejects malformed request IDs offline', () async {
+      await expectLater(
+        service.acceptContactRequest('bad'),
+        throwsFormatException,
+      );
+      await expectLater(
+        service.rejectContactRequest('bad'),
+        throwsFormatException,
+      );
+      await service.discardContactRequestKey('bad');
+      await expectLater(
+        service.sendContactRequest('bad'),
+        throwsFormatException,
+      );
+      expect(await service.incomingContactRequests().toList(), isEmpty);
+      expect(await service.sentContactRequests().toList(), isEmpty);
+    });
   });
 }
