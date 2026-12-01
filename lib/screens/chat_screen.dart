@@ -23,7 +23,7 @@ import '../widgets/messaging_style.dart';
 import 'call_screen.dart';
 
 export '../widgets/chat_bubble.dart'
-    show ChatMessage, ChatThemePalette, PendingSend;
+    show ChatMessage, ChatThemePalette, PendingSend, voiceWaveformHeights;
 
 class ChatScreen extends StatefulWidget {
   @visibleForTesting
@@ -1486,7 +1486,6 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   Widget build(BuildContext context) {
     final displayedMessages = _filteredMessages;
-    final hasTypedText = _messageController.text.trim().isNotEmpty;
     final activeRomanticEffect = _activeRomanticEffect;
     final romanticEffectSequence = _romanticEffectSequence;
 
@@ -1747,9 +1746,7 @@ class _ChatScreenState extends State<ChatScreen>
                                     onCall: (isVideo) =>
                                         _showCallOptions(isVideo: isVideo),
                                     onViewImage: () =>
-                                        _openFullScreenImage(
-                                          message.imageUrl!,
-                                        ),
+                                        _openFullScreenImage(message.imageUrl!),
                                     onMessageActions: () =>
                                         _showMessageActions(message),
                                   ),

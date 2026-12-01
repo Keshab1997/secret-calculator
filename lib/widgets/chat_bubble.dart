@@ -643,7 +643,7 @@ class _VoiceWaveform extends StatelessWidget {
 /// Three dots that ripple in the header while the partner is typing — the
 /// status line's version of the same activity the composer reports.
 class TypingDots extends StatefulWidget {
-  const TypingDots();
+  const TypingDots({super.key});
 
   @override
   State<TypingDots> createState() => _TypingDotsState();

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../models/calculator_engine.dart';
 import '../services/calculator_history_store.dart';
 
-const _background = Colors.black;
 const _surface = Color(0xFF303030);
 const _accent = Colors.orange;
 
@@ -101,10 +100,7 @@ class CalculatorHistory extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 22,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -136,10 +132,7 @@ class CalculatorHistory extends StatelessWidget {
                           SizedBox(height: 18),
                           Text(
                             'No calculations yet',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                            ),
+                            style: TextStyle(color: Colors.white, fontSize: 18),
                           ),
                           SizedBox(height: 8),
                           Text(
@@ -152,8 +145,7 @@ class CalculatorHistory extends StatelessWidget {
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                       itemCount: entries.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: 10),
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (_, index) => _HistoryEntryCard(
                         entry: entries[index],
                         onReuse: onReuse,
@@ -230,18 +222,12 @@ class _HistoryEntryCard extends StatelessWidget {
                         value: 'expression',
                         child: Text('Use expression'),
                       ),
-                      PopupMenuItem(
-                        value: 'result',
-                        child: Text('Use result'),
-                      ),
+                      PopupMenuItem(value: 'result', child: Text('Use result')),
                       PopupMenuItem(
                         value: 'copy',
                         child: Text('Copy calculation'),
                       ),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Text('Delete'),
-                      ),
+                      PopupMenuItem(value: 'delete', child: Text('Delete')),
                     ],
                   ),
                 ],
@@ -250,10 +236,7 @@ class _HistoryEntryCard extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 child: Text(
                   expression,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 16,
-                  ),
+                  style: const TextStyle(color: Colors.white70, fontSize: 16),
                 ),
               ),
               const SizedBox(height: 10),
