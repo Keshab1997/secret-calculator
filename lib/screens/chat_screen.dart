@@ -1132,7 +1132,7 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-    void _showRoomInfoDialog() {
+  void _showRoomInfoDialog() {
     final code = _firebase.getShortCode();
     showDialog(
       context: context,
@@ -1156,7 +1156,7 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-    Future<void> _confirmClearChat() async {
+  Future<void> _confirmClearChat() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => ClearChatConfirmDialog(

@@ -21,7 +21,8 @@ class ChatComposer extends StatelessWidget {
   final ChatThemePalette theme;
   final Color ink;
   final Color sub;
-  final dynamic replyingTo; // ChatMessage? — typed as dynamic to avoid importing the model
+  final dynamic
+  replyingTo; // ChatMessage? — typed as dynamic to avoid importing the model
 
   /// Fired whenever the text field content changes.
   final void Function(String) onInputChanged;
@@ -127,9 +128,7 @@ class ChatComposer extends StatelessWidget {
                                 : Icons.emoji_emotions_outlined,
                             color: Colors.blueGrey,
                           ),
-                          onPressed: isRecordingVoice
-                              ? null
-                              : onToggleEmoji,
+                          onPressed: isRecordingVoice ? null : onToggleEmoji,
                         ),
                         Expanded(
                           child: isRecordingVoice
@@ -159,10 +158,7 @@ class ChatComposer extends StatelessWidget {
                                       vertical: 12,
                                     ),
                                   ),
-                                  style: TextStyle(
-                                    color: ink,
-                                    fontSize: 17,
-                                  ),
+                                  style: TextStyle(color: ink, fontSize: 17),
                                   onSubmitted: onSendText,
                                 ),
                         ),
@@ -172,9 +168,7 @@ class ChatComposer extends StatelessWidget {
                             Icons.attach_file,
                             color: Colors.blueGrey,
                           ),
-                          onPressed: isRecordingVoice
-                              ? null
-                              : onAttachPhoto,
+                          onPressed: isRecordingVoice ? null : onAttachPhoto,
                         ),
                         if (!hasTypedText && !isRecordingVoice)
                           IconButton(
@@ -281,9 +275,7 @@ class ChatComposer extends StatelessWidget {
                   backgroundColor: theme.appBarColor,
                 ),
               if (showStickerKeyboard)
-                StickerKeyboard(
-                  onStickerSelected: onStickerSelected,
-                ),
+                StickerKeyboard(onStickerSelected: onStickerSelected),
             ],
           ),
         ),
@@ -294,15 +286,10 @@ class ChatComposer extends StatelessWidget {
   Widget _buildReplyingToBar(BuildContext context) {
     final isMe = replyingTo!.isMe;
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 8,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: theme.appBarColor,
-        border: Border(
-          left: BorderSide(color: theme.accentColor, width: 4),
-        ),
+        border: Border(left: BorderSide(color: theme.accentColor, width: 4)),
       ),
       child: Row(
         children: [

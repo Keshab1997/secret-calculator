@@ -142,7 +142,10 @@ void main() {
   });
 
   test('voiceWaveformHeights stays deterministic and bounded', () {
-    expect(voiceWaveformHeights('note-1'), equals(voiceWaveformHeights('note-1')));
+    expect(
+      voiceWaveformHeights('note-1'),
+      equals(voiceWaveformHeights('note-1')),
+    );
     expect(voiceWaveformHeights('x', barCount: 40), hasLength(40));
     for (final value in voiceWaveformHeights('note-1')) {
       expect(value, greaterThanOrEqualTo(0.25));
