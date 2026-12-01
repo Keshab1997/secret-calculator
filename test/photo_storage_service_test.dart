@@ -33,6 +33,17 @@ void main() {
     );
   });
 
+  test('upload references match the existing message room path schema', () {
+    final url = PhotoStorageService.mediaUri('ABC123', object).toString();
+    final path = PhotoStorageService.messagePath(url, 'ABC123');
+    expect(path, 'images/ABC123/$object');
+    expect(path.startsWith('images/ABC123/'), isTrue);
+    expect(
+      () => PhotoStorageService.messagePath(url, 'DEF456'),
+      throwsFormatException,
+    );
+  });
+
   test('rejects invalid rooms and storage path traversal', () {
     for (final room in ['', '../ABC', 'abc123', 'ABC123/DEF456']) {
       expect(

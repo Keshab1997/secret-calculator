@@ -1095,6 +1095,17 @@ class FirebaseService {
       throw ArgumentError.value(imagePath, 'imagePath', 'Wrong room object');
     }
 
+    if (imageUrl != null && PhotoStorageService.isMediaUrl(imageUrl)) {
+      final expectedPath = PhotoStorageService.messagePath(imageUrl, _roomId!);
+      if (imagePath != expectedPath) {
+        throw ArgumentError.value(
+          imagePath,
+          'imagePath',
+          'Photo reference mismatch',
+        );
+      }
+    }
+
     final encryptedText = text.isNotEmpty ? _encryption.encrypt(text) : null;
     final encryptedAudio = (audioBase64 != null && audioBase64.isNotEmpty)
         ? _encryption.encrypt(audioBase64)
@@ -1200,6 +1211,13 @@ class FirebaseService {
         await FirebaseStorage.instance.refFromURL(rawUrl).delete();
       }
     } catch (_) {}
+  }
+
+  /// Removes an uploaded photo that was abandoned before any message write.
+  /// Do not call after an ambiguous write failure: the message may exist.
+  Future<void> discardUnsentPhoto(String url, {required String room}) async {
+    PhotoStorageService.checkedUri(url, expectedRoom: room);
+    await _deleteStorageUrlBestEffort(url);
   }
 
   /// Deletes a single message from the room for everyone and removes any cloud image.

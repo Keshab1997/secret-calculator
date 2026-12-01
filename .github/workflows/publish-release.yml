@@ -37,6 +37,7 @@ jobs:
   publish:
     uses: Keshab1997/flutter-builder/.github/workflows/publish-release.yml@v1.19.1
     with:
+      use-fvm: true
       # app-name is deliberately omitted: the release takes the app's own
       # name (Calculator). Pass app-name: <Name> only to override it.
       # working-directory: apps/mobile   # if the app lives in a subfolder

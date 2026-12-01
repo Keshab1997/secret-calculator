@@ -44,6 +44,13 @@ class PhotoStorageService {
     return mediaUri(room, uri.queryParameters['object'] ?? '');
   }
 
+  /// Keeps the message schema compatible with existing room path checks.
+  /// This is a logical message path, not the private bucket's physical key.
+  static String messagePath(String url, String room) {
+    final uri = checkedUri(url, expectedRoom: room);
+    return 'images/$room/${uri.queryParameters['object']}';
+  }
+
   Future<({String url, String path})> upload(
     Uint8List encrypted, {
     required String room,
@@ -62,7 +69,7 @@ class PhotoStorageService {
     onProgress?.call(0);
     await _request('PUT', uri, token, body: encrypted);
     onProgress?.call(1);
-    return (url: uri.toString(), path: '$room/$object.bin');
+    return (url: uri.toString(), path: messagePath(uri.toString(), room));
   }
 
   Future<Uint8List> download(String url, String token, String room) =>

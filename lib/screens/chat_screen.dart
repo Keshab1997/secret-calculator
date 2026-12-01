@@ -745,10 +745,24 @@ class _ChatScreenState extends State<ChatScreen>
           },
         );
       }
-      if (!mounted) return;
+      if (!mounted) {
+        if (uploadedImage != null) {
+          await _firebase.discardUnsentPhoto(
+            uploadedImage.url,
+            room: sendingRoom,
+          );
+        }
+        return;
+      }
       if (sendingRoom != _firebase.getShortCode()) {
         // The user moved to another room mid-send; drop it quietly rather
         // than posting it into the wrong conversation.
+        if (uploadedImage != null) {
+          await _firebase.discardUnsentPhoto(
+            uploadedImage.url,
+            room: sendingRoom,
+          );
+        }
         _removePending(pending);
         return;
       }

@@ -17,6 +17,7 @@ jobs:
   ci:
     uses: Keshab1997/flutter-builder/.github/workflows/flutter-build.yml@v1.19.1
     with:
+      use-fvm: true
       flutter-channel: stable
       run-format-check: true
       run-analyze: true
