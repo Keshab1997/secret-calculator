@@ -17,6 +17,7 @@ import '../services/notification_service.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/chat_composer.dart';
+import '../widgets/chat_options.dart';
 import '../widgets/option_sheet.dart';
 import '../widgets/romantic_effect_overlay.dart';
 import '../widgets/messaging_style.dart';
@@ -915,54 +916,16 @@ class _ChatScreenState extends State<ChatScreen>
   /// and nothing that is really a device setting — those live on the profile
   /// (see `showSecuritySettingsSheet`).
   Future<void> _showChatOptions() async {
+    final items = ChatOptionsSheet(
+      contactName: widget.contactName,
+      roomCode: _firebase.getShortCode(),
+      disappearingSeconds: _disappearingSeconds,
+    ).buildItems();
     final value = await showOptionSheet(
       context,
       title: widget.contactName,
       subtitle: 'Options for this secret conversation',
-      items: [
-        const OptionSheetItem(
-          value: 'hide',
-          icon: Icons.calculate_outlined,
-          label: 'Quick Hide to Calculator',
-        ),
-        const OptionSheetItem(
-          value: 'search',
-          icon: Icons.search,
-          label: 'Search Messages',
-        ),
-        OptionSheetItem(
-          value: 'room_info',
-          icon: Icons.verified_user_outlined,
-          label: 'Room: ${_firebase.getShortCode()}',
-          subtitle: 'Internal room ID; not enough to join',
-        ),
-        const OptionSheetItem(
-          value: 'theme',
-          icon: Icons.palette_outlined,
-          label: 'Chat Theme',
-          subtitle: 'Wallpaper and bubble colours',
-        ),
-        OptionSheetItem(
-          value: 'disappearing',
-          icon: Icons.timer_outlined,
-          label: 'Disappearing messages',
-          subtitle: _disappearingSeconds == null
-              ? 'Off'
-              : 'Clears after ${_formatDisappearing(_disappearingSeconds!)}',
-        ),
-        const OptionSheetItem(
-          value: 'clear',
-          icon: Icons.cleaning_services_outlined,
-          label: 'Clear chat history',
-          destructive: true,
-        ),
-        const OptionSheetItem(
-          value: 're_pair',
-          icon: Icons.link_off,
-          label: 'Unpair this contact',
-          destructive: true,
-        ),
-      ],
+      items: items,
     );
     if (value == null || !mounted) return;
     switch (value) {
@@ -1127,113 +1090,17 @@ class _ChatScreenState extends State<ChatScreen>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sheetHandle(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 16, 22, 10),
-                child: Text(
-                  'Choose Chat Theme',
-                  style: Theme.of(sheetContext).textTheme.titleLarge,
-                ),
-              ),
-              ...List.generate(themes.length, (index) {
-                final item = themes[index];
-                final isSelected = index == _selectedThemeIndex;
-                return InkWell(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() {
-                      _selectedThemeIndex = index;
-                    });
-                    Navigator.pop(sheetContext);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22,
-                      vertical: 9,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 54,
-                          height: 42,
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: item.backgroundColor,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: item.accentColor.withValues(alpha: 0.24),
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: Container(
-                                  width: 22,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: item.myBubbleGradient,
-                                    ),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                ),
-                              ),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Container(
-                                  width: 18,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: item.partnerBubbleColor,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: item.accentColor.withValues(
-                                        alpha: 0.14,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Text(
-                            item.name,
-                            style: Theme.of(sheetContext).textTheme.titleMedium
-                                ?.copyWith(
-                                  color: isSelected ? item.accentColor : _ink,
-                                ),
-                          ),
-                        ),
-                        if (isSelected)
-                          Icon(Icons.check_circle, color: item.accentColor),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-        ),
+      builder: (sheetContext) => ThemePickerSheet(
+        themes: themes,
+        selectedIndex: _selectedThemeIndex,
+        onThemeSelected: (index) {
+          setState(() {
+            _selectedThemeIndex = index;
+          });
+          Navigator.pop(sheetContext);
+        },
       ),
     );
-  }
-
-  String _formatDisappearing(int seconds) {
-    if (seconds % 3600 == 0) return '${seconds ~/ 3600}h';
-    if (seconds % 60 == 0) return '${seconds ~/ 60}m';
-    return '${seconds}s';
   }
 
   void _showDisappearingOptions() {
@@ -1250,186 +1117,51 @@ class _ChatScreenState extends State<ChatScreen>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sheetHandle(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 16, 22, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Disappearing messages',
-                      style: Theme.of(sheetContext).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'New messages clear themselves here and on the other phone',
-                      style: Theme.of(sheetContext).textTheme.bodySmall
-                          ?.copyWith(color: _sub),
-                    ),
-                  ],
-                ),
-              ),
-              ...options.map((opt) {
-                final selected = _disappearingSeconds == opt.value;
-                return InkWell(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() {
-                      _disappearingSeconds = opt.value;
-                    });
-                    // Persist so leaving the chat doesn't reset the timer.
-                    _firebase.setDisappearingSeconds(opt.value);
-                    Navigator.pop(sheetContext);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          selected ? Icons.check_circle : Icons.circle_outlined,
-                          color: selected ? chatGreen : _sub,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Text(
-                            opt.key,
-                            style: Theme.of(sheetContext).textTheme.titleMedium
-                                ?.copyWith(color: selected ? chatGreen : _ink),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-        ),
+      builder: (sheetContext) => DisappearingOptionsSheet(
+        options: options,
+        selectedValue: _disappearingSeconds,
+        onOptionSelected: (value) {
+          setState(() {
+            _disappearingSeconds = value;
+          });
+          // Persist so leaving the chat doesn't reset the timer.
+          _firebase.setDisappearingSeconds(value);
+          Navigator.pop(sheetContext);
+        },
       ),
     );
   }
 
-  /// The little grabber every sheet carries, so the sheets read as one family.
-  Widget _sheetHandle() => Center(
-    child: Container(
-      width: 40,
-      height: 4,
-      decoration: BoxDecoration(
-        color: Colors.black12,
-        borderRadius: BorderRadius.circular(4),
-      ),
-    ),
-  );
-
-  void _showRoomInfoDialog() {
+    void _showRoomInfoDialog() {
     final code = _firebase.getShortCode();
     showDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _theme.appBarColor,
-        title: const Row(
-          children: [
-            Icon(Icons.verified_user, color: chatGreen),
-            SizedBox(width: 8),
-            Text('Secret Room Info'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Room ID (not an invite):',
-              style: TextStyle(color: _sub, fontSize: 12),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Text(
-                  code.isEmpty ? 'UNPAIRED' : code,
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 4,
-                    color: chatGreen,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.copy, size: 20),
-                  tooltip: 'Copy room ID',
-                  onPressed: code.isEmpty
-                      ? null
-                      : () {
-                          Clipboard.setData(ClipboardData(text: code));
-                          AppToast.show(
-                            context,
-                            'Room ID copied',
-                            kind: AppToastKind.success,
-                            duration: const Duration(seconds: 1),
-                          );
-                        },
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Only the full secure invite from Pair Device can add a member.',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Encryption: AES-256-GCM (Per-message random nonce)',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Partner Status: ${_isPartnerOnline ? "Online now" : (_partnerLastSeen.isEmpty ? "Offline" : "Last seen $_partnerLastSeen")}',
-              style: const TextStyle(fontSize: 13),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('CLOSE'),
-          ),
-        ],
+      builder: (dialogContext) => RoomInfoDialog(
+        roomCode: code,
+        isPartnerOnline: _isPartnerOnline,
+        partnerLastSeen: _partnerLastSeen,
+        onClose: () => Navigator.pop(dialogContext),
+        onCopy: code.isEmpty
+            ? null
+            : () {
+                Clipboard.setData(ClipboardData(text: code));
+                AppToast.show(
+                  context,
+                  'Room ID copied',
+                  kind: AppToastKind.success,
+                  duration: const Duration(seconds: 1),
+                );
+              },
       ),
     );
   }
 
-  Future<void> _confirmClearChat() async {
+    Future<void> _confirmClearChat() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Clear Secret Chat?'),
-        content: const Text(
-          'This will permanently delete all messages in this room for both phones.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('CANCEL'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              'CLEAR ALL',
-              style: TextStyle(color: Colors.redAccent),
-            ),
-          ),
-        ],
+      builder: (dialogContext) => ClearChatConfirmDialog(
+        onConfirm: () => Navigator.pop(dialogContext, true),
+        onCancel: () => Navigator.pop(dialogContext, false),
       ),
     );
     if (confirmed == true) {
