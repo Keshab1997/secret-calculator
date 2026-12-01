@@ -12,6 +12,7 @@ import '../services/firebase_service.dart';
 import '../services/native_bridge_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/calculator_history.dart';
 import '../widgets/messaging_style.dart';
 import 'call_screen.dart';
 import 'chats_screen.dart';
@@ -288,11 +289,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     return parts.length == 2 ? '$whole.${parts[1]}' : whole;
   }
 
-  String _entryExpression(CalculationEntry entry) {
-    final engine = CalculatorEngine()..restoreExpression(entry.expression);
-    return engine.displayExpression;
-  }
-
   Future<void> _showHistory() async {
     await _historyReady;
     if (!mounted) return;
@@ -355,211 +351,14 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             _scrollToEnd();
           }
 
-          return SafeArea(
-            child: SizedBox(
-              height: MediaQuery.sizeOf(sheetContext).height * .82,
-              child: Column(
-                children: [
-                  const SizedBox(height: 12),
-                  Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 16, 12, 4),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'History',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        if (_history.isNotEmpty || !_historyAvailable)
-                          IconButton(
-                            tooltip: 'Clear history',
-                            onPressed: () => removeEntries(),
-                            icon: const Icon(
-                              Icons.delete_sweep_outlined,
-                              color: _accent,
-                            ),
-                          ),
-                        IconButton(
-                          tooltip: 'Close history',
-                          onPressed: () => Navigator.pop(sheetContext),
-                          icon: const Icon(Icons.close, color: Colors.white70),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22,
-                      vertical: 8,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _unsavedHistory
-                            ? 'Session only · History could not be saved'
-                            : 'Saved on this device · Last 200 calculations',
-                        style: TextStyle(color: Colors.white54, fontSize: 12),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: !_historyAvailable
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Text(
-                                'History could not be read. Existing data has not been overwritten.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: Colors.white70),
-                              ),
-                            ),
-                          )
-                        : _history.isEmpty
-                        ? const Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.history, color: _accent, size: 48),
-                                SizedBox(height: 18),
-                                Text(
-                                  'No calculations yet',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                  ),
-                                ),
-                                SizedBox(height: 8),
-                                Text(
-                                  'Press = to save a calculation here.',
-                                  style: TextStyle(color: Colors.white54),
-                                ),
-                              ],
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                            itemCount: _history.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 10),
-                            itemBuilder: (_, index) {
-                              final entry = _history[index];
-                              final time = entry.createdAt.toLocal();
-                              return Material(
-                                color: _surface,
-                                borderRadius: BorderRadius.circular(18),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(18),
-                                  onTap: () => reuse(entry, false),
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      16,
-                                      8,
-                                      8,
-                                      16,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                '${time.day}/${time.month}/${time.year} · ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
-                                                style: const TextStyle(
-                                                  color: Colors.white38,
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                            ),
-                                            PopupMenuButton<String>(
-                                              tooltip: 'Calculation options',
-                                              iconColor: Colors.white54,
-                                              onSelected: (action) {
-                                                if (action == 'expression') {
-                                                  reuse(entry, false);
-                                                }
-                                                if (action == 'result') {
-                                                  reuse(entry, true);
-                                                }
-                                                if (action == 'copy') {
-                                                  _copy(
-                                                    '${_entryExpression(entry)} = ${entry.result}',
-                                                  );
-                                                }
-                                                if (action == 'delete') {
-                                                  removeEntries(entry: entry);
-                                                }
-                                              },
-                                              itemBuilder: (_) => const [
-                                                PopupMenuItem(
-                                                  value: 'expression',
-                                                  child: Text('Use expression'),
-                                                ),
-                                                PopupMenuItem(
-                                                  value: 'result',
-                                                  child: Text('Use result'),
-                                                ),
-                                                PopupMenuItem(
-                                                  value: 'copy',
-                                                  child: Text(
-                                                    'Copy calculation',
-                                                  ),
-                                                ),
-                                                PopupMenuItem(
-                                                  value: 'delete',
-                                                  child: Text('Delete'),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                        SingleChildScrollView(
-                                          scrollDirection: Axis.horizontal,
-                                          child: Text(
-                                            _entryExpression(entry),
-                                            style: const TextStyle(
-                                              color: Colors.white70,
-                                              fontSize: 16,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Align(
-                                          alignment: Alignment.centerRight,
-                                          child: Text(
-                                            '= ${_groupNumber(entry.result)}',
-                                            style: const TextStyle(
-                                              color: _accent,
-                                              fontSize: 26,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-            ),
+          return CalculatorHistory(
+            entries: _history,
+            historyAvailable: _historyAvailable,
+            unsavedHistory: _unsavedHistory,
+            onReuse: reuse,
+            onRemoveEntries: (entry) => removeEntries(entry: entry),
+            onCopy: _copy,
+            onClose: () => Navigator.pop(sheetContext),
           );
         },
       ),

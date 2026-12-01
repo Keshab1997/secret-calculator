@@ -162,6 +162,228 @@ void main() {
     });
   });
 
+  group('CalculatorEngine robustness', () {
+    test('secret buffer rolls to the last 8 digits but still unlocks', () {
+      final engine = CalculatorEngine();
+      enter(engine, '12345678');
+      expect(engine.press('1'), isFalse);
+      expect(engine.press('9'), isFalse);
+      expect(engine.press('9'), isFalse);
+      expect(engine.press('7'), isTrue);
+      expect(engine.expression, isEmpty);
+      expect(engine.output, '0');
+    });
+    test('non-digit input resets the secret buffer', () {
+      final engine = CalculatorEngine();
+      enter(engine, '199');
+      engine.press('+');
+      enter(engine, '7');
+      expect(engine.expression, '199+7');
+      expect(engine.output, '206');
+    });
+    test('decoy code unlocks once and resets on the next press', () {
+      final engine = CalculatorEngine();
+      engine.decoyCode = '8021';
+      expect(engine.decoyCode, '8021');
+      expect(engine.unlockedDecoy, isFalse);
+      enter(engine, '802');
+      expect(engine.unlockedDecoy, isFalse);
+      expect(engine.press('1'), isTrue);
+      expect(engine.unlockedDecoy, isTrue);
+      expect(engine.expression, isEmpty);
+      engine.press('5');
+      expect(engine.unlockedDecoy, isFalse);
+    });
+    test('decoy code setter rejects malformed values', () {
+      final engine = CalculatorEngine();
+      engine.decoyCode = '12';
+      expect(engine.decoyCode, isNull);
+      engine.decoyCode = 'abcd';
+      expect(engine.decoyCode, isNull);
+      engine.decoyCode = '123456789';
+      expect(engine.decoyCode, isNull);
+      engine.decoyCode = ' 8021 ';
+      expect(engine.decoyCode, '8021');
+      engine.decoyCode = '';
+      expect(engine.decoyCode, isNull);
+      engine.decoyCode = '8021';
+      engine.decoyCode = null;
+      expect(engine.decoyCode, isNull);
+    });
+    test('custom code setter keeps the previous value on invalid input', () {
+      final engine = CalculatorEngine();
+      engine.customCode = '12';
+      expect(engine.customCode, '1997');
+      engine.customCode = 'abcd';
+      expect(engine.customCode, '1997');
+      engine.customCode = ' 2580 ';
+      expect(engine.customCode, '2580');
+    });
+    test('custom code wins over an identical decoy code', () {
+      final engine = CalculatorEngine();
+      engine.customCode = '2580';
+      engine.decoyCode = '2580';
+      enter(engine, '258');
+      expect(engine.press('0'), isTrue);
+      expect(engine.unlockedDecoy, isFalse);
+    });
+    test('completed calculation clears on the next operator press', () {
+      final engine = CalculatorEngine();
+      enter(engine, '2+3=');
+      expect(engine.completedCalculation, isNotNull);
+      engine.press('+');
+      expect(engine.completedCalculation, isNull);
+      expect(engine.isFinished, isFalse);
+    });
+    test('useResult finishes the entry and feeds the next chain', () {
+      final engine = CalculatorEngine();
+      engine.useResult('42');
+      expect(engine.expression, '42');
+      expect(engine.isFinished, isTrue);
+      expect(engine.output, '42');
+      enter(engine, '+8=');
+      expect(engine.output, '50');
+      expect(engine.completedCalculation?.expression, '42+8');
+      expect(engine.completedCalculation?.result, '50');
+    });
+    test('useResult rejects NaN, non-finite and non-numeric input', () {
+      final engine = CalculatorEngine();
+      expect(() => engine.useResult('NaN'), throwsFormatException);
+      expect(() => engine.useResult('1e400'), throwsFormatException);
+      expect(() => engine.useResult('abc'), throwsFormatException);
+    });
+    test('restoreExpression validates before touching current state', () {
+      final engine = CalculatorEngine();
+      enter(engine, '9+9=');
+      expect(() => engine.restoreExpression('1+'), throwsFormatException);
+      expect(() => engine.restoreExpression(''), throwsFormatException);
+      expect(() => engine.restoreExpression('++1'), throwsFormatException);
+      expect(engine.expression, '9+9'); // finished source, untouched
+      expect(engine.isFinished, isTrue);
+      engine.restoreExpression('50%×2');
+      expect(engine.expression, '50%×2');
+      expect(engine.output, '1');
+      expect(engine.isFinished, isFalse);
+      expect(engine.completedCalculation, isNull);
+    });
+    test('errorMessage reports divide by zero and clears with C', () {
+      final engine = CalculatorEngine();
+      enter(engine, '9÷0=');
+      expect(engine.output, 'Error');
+      expect(engine.errorMessage, 'Cannot divide by zero');
+      engine.press('C');
+      expect(engine.errorMessage, isNull);
+      expect(engine.output, '0');
+    });
+    test('a fresh digit after an error starts a new entry', () {
+      final engine = CalculatorEngine();
+      enter(engine, '9÷0=');
+      engine.press('5');
+      expect(engine.output, '5');
+      expect(engine.expression, '5');
+      expect(engine.completedCalculation, isNull);
+    });
+    test('leading zeros collapse and maxNumberDigits caps input', () {
+      final engine = CalculatorEngine();
+      enter(engine, '000');
+      expect(engine.expression, '0');
+      enter(engine, '5');
+      expect(engine.expression, '5');
+      engine.press('C');
+      enter(engine, '1234567890123456');
+      expect(engine.expression, '123456789012345');
+    });
+    test('percentage binds to the preceding number across chains', () {
+      final engine = CalculatorEngine();
+      enter(engine, '200×10%+50=');
+      expect(engine.output, '70');
+      engine.press('C');
+      enter(engine, '0%+5=');
+      expect(engine.output, '5');
+    });
+    test('percent and dot are ignored in invalid positions', () {
+      final engine = CalculatorEngine();
+      enter(engine, '5+');
+      engine.press('%');
+      expect(engine.expression, '5+');
+      engine.press('.');
+      engine.press('5');
+      expect(engine.expression, '5+0.5');
+      engine.press('C');
+      enter(engine, '50');
+      engine.press('%');
+      engine.press('%');
+      expect(engine.expression, '50%');
+    });
+    test('displayExpression parenthesizes a negative trailing operand', () {
+      final engine = CalculatorEngine();
+      enter(engine, '12+');
+      engine.press('±');
+      enter(engine, '3');
+      expect(engine.displayExpression, '12 + (−3)');
+      expect(engine.output, '9');
+      enter(engine, '=');
+      expect(engine.expression, '12+-3'); // finished source expression
+      expect(engine.output, '9');
+      expect(engine.isFinished, isTrue);
+    });
+    test('backspace on an empty engine is a no-op', () {
+      final engine = CalculatorEngine();
+      engine.press('⌫');
+      expect(engine.expression, isEmpty);
+      expect(engine.output, '0');
+      engine.press('⌫');
+      expect(engine.expression, isEmpty);
+    });
+    test('backspace trims partial numbers then operators', () {
+      final engine = CalculatorEngine();
+      enter(engine, '123+');
+      engine.press('⌫');
+      expect(engine.expression, '123');
+      engine.press('⌫');
+      expect(engine.expression, '12');
+      engine.press('⌫');
+      engine.press('⌫');
+      expect(engine.expression, isEmpty);
+    });
+    test('backspace after equals edits the original expression', () {
+      final engine = CalculatorEngine();
+      enter(engine, '999999999999999×999999999999999=');
+      expect(engine.output, contains('e'));
+      engine.press('⌫');
+      expect(engine.expression, '999999999999999×99999999999999');
+      expect(engine.isFinished, isFalse);
+    });
+    test('backspace drops a whole scientific-notation token', () {
+      final engine = CalculatorEngine();
+      engine.useResult('1e+30');
+      expect(engine.expression, '1e+30');
+      engine.press('⌫');
+      expect(engine.expression, isEmpty);
+    });
+    test('numberCount tracks non-operator tokens', () {
+      final engine = CalculatorEngine();
+      expect(engine.numberCount, 0);
+      enter(engine, '12+34×5');
+      expect(engine.numberCount, 3);
+    });
+    test('empty equals press changes nothing', () {
+      final engine = CalculatorEngine();
+      engine.press('=');
+      expect(engine.completedCalculation, isNull);
+      expect(engine.expression, isEmpty);
+      expect(engine.output, '0');
+    });
+    test('equals on a trailing operator completes nothing', () {
+      final engine = CalculatorEngine();
+      enter(engine, '12+');
+      engine.press('=');
+      expect(engine.completedCalculation, isNull);
+      expect(engine.expression, '12+');
+      expect(engine.output, '12');
+    });
+  });
+
   group('Local history files', () {
     late Directory directory;
     late File file;
