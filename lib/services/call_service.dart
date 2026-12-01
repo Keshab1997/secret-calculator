@@ -16,10 +16,10 @@ class CallService {
     required String Function() peerId,
     required bool Function() firebaseAvailable,
     required FirebaseDatabase Function() database,
-  }) : _roomId = roomId,
-       _peerId = peerId,
-       _firebaseAvailable = firebaseAvailable,
-       _database = database;
+  }) : _roomId = (() => roomId()),
+       _peerId = (() => peerId()),
+       _firebaseAvailable = (() => firebaseAvailable()),
+       _database = (() => database());
 
   final String? Function() _roomId;
   final String Function() _peerId;

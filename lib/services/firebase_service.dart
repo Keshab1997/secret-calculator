@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'encryption_service.dart';
 import 'key_agreement_service.dart';
+import 'photo_storage_service.dart';
 
 part 'profile_service.dart';
 part 'call_service.dart';
@@ -1192,7 +1193,12 @@ class FirebaseService {
   Future<void> _deleteStorageUrlBestEffort(Object? rawUrl) async {
     if (rawUrl is! String || rawUrl.isEmpty || Firebase.apps.isEmpty) return;
     try {
-      await FirebaseStorage.instance.refFromURL(rawUrl).delete();
+      if (PhotoStorageService.isMediaUrl(rawUrl)) {
+        final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+        if (token != null) await PhotoStorageService().delete(rawUrl, token);
+      } else {
+        await FirebaseStorage.instance.refFromURL(rawUrl).delete();
+      }
     } catch (_) {}
   }
 
@@ -1255,15 +1261,29 @@ class FirebaseService {
   }) async {
     final secret = _roomSecrets[roomId];
     if (secret == null) throw const FormatException('Missing room key.');
-    final encrypted = await FirebaseStorage.instance
-        .refFromURL(downloadUrl)
-        .getData(5 * 1024 * 1024 + 28);
+    final Uint8List? encrypted;
+    if (PhotoStorageService.isMediaUrl(downloadUrl)) {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) {
+        throw const MediaUploadException('Secure sign-in required.');
+      }
+      encrypted = await PhotoStorageService().download(
+        downloadUrl,
+        token,
+        roomId,
+      );
+    } else {
+      // Existing Firebase photos remain readable during the migration.
+      encrypted = await FirebaseStorage.instance
+          .refFromURL(downloadUrl)
+          .getData(5 * 1024 * 1024 + 28);
+    }
     if (encrypted == null) return null;
     return EncryptionService.withPassphrase(secret).decryptBytes(encrypted);
   }
 
   /// Encrypts photo bytes locally before upload, gives the object a random
-  /// name, and returns its member-readable download URL plus Storage path.
+  /// name, and returns its member-authorized media URL plus Storage path.
   Future<({String url, String path})> uploadImage(
     File imageFile, {
     void Function(double progress)? onProgress,
@@ -1279,66 +1299,32 @@ class FirebaseService {
       throw const MediaUploadException('Pair securely before sending photos.');
     }
 
-    Reference? objectRef;
     try {
-      final plainBytes = await imageFile.readAsBytes();
-      if (plainBytes.isEmpty || plainBytes.length > 5 * 1024 * 1024) {
+      final length = await imageFile.length();
+      if (length == 0 || length > 5 * 1024 * 1024) {
         throw const MediaUploadException('Choose a photo smaller than 5 MB.');
       }
-      final encryptedBytes = EncryptionService.withPassphrase(secret)
-          .encryptBytes(Uint8List.fromList(plainBytes));
-      final objectName = base64UrlEncode(
-        List<int>.generate(24, (_) => _random.nextInt(256)),
-      ).replaceAll('=', '');
-      objectRef = FirebaseStorage.instance.ref('images/$room/$objectName.bin');
-      final task = objectRef.putData(
-        encryptedBytes,
-        SettableMetadata(contentType: 'application/octet-stream'),
+      final plainBytes = await imageFile.readAsBytes();
+      final encrypted = EncryptionService.withPassphrase(secret)
+          .encryptBytes(plainBytes);
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) {
+        throw const MediaUploadException('Secure sign-in required.');
+      }
+      return await PhotoStorageService().upload(
+        encrypted,
+        room: room,
+        token: token,
+        onProgress: onProgress,
       );
-      if (onProgress != null) {
-        task.snapshotEvents.listen((snapshot) {
-          final total = snapshot.totalBytes;
-          if (total > 0) onProgress(snapshot.bytesTransferred / total);
-        });
-      }
-      await task;
-      final downloadUrl = await objectRef.getDownloadURL();
-      return (url: downloadUrl, path: objectRef.fullPath);
-    } on FirebaseException catch (e) {
-      if (objectRef != null) {
-        try {
-          await objectRef.delete();
-        } catch (_) {}
-      }
-      debugPrint('uploadImage failed: ${e.code} ${e.message}');
-      throw MediaUploadException(_uploadReason(e.code));
     } on MediaUploadException {
       rethrow;
-    } catch (e) {
-      if (objectRef != null) {
-        try {
-          await objectRef.delete();
-        } catch (_) {}
-      }
-      debugPrint('uploadImage failed: $e');
+    } on HttpException catch (error) {
+      throw MediaUploadException(error.message);
+    } on TimeoutException {
+      throw const MediaUploadException('Photo upload timed out. Try again.');
+    } catch (_) {
       throw const MediaUploadException('The photo could not be uploaded.');
-    }
-  }
-
-  /// Turns a Storage error code into something a person can act on.
-  static String _uploadReason(String code) {
-    switch (code) {
-      case 'unauthorized':
-      case 'permission-denied':
-        return 'Storage refused the photo — the storage rules need updating.';
-      case 'canceled':
-        return 'The photo upload was cancelled.';
-      case 'quota-exceeded':
-        return 'Storage is full.';
-      case 'retry-limit-exceeded':
-        return 'The upload kept failing — check your connection.';
-      default:
-        return 'The photo could not be uploaded ($code).';
     }
   }
 

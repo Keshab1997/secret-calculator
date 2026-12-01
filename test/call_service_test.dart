@@ -37,6 +37,7 @@ class _Database implements FirebaseDatabase {
 class _Reference implements DatabaseReference {
   _Reference(this.database, this.path);
   final _Database database;
+  @override
   final String path;
 
   @override

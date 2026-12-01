@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../widgets/app_toast.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/messaging_style.dart';
 import '../widgets/option_sheet.dart';
@@ -27,47 +26,47 @@ class ChatOptionsSheet {
   }
 
   List<OptionSheetItem> buildItems() => [
-        const OptionSheetItem(
-          value: 'hide',
-          icon: Icons.calculate_outlined,
-          label: 'Quick Hide to Calculator',
-        ),
-        const OptionSheetItem(
-          value: 'search',
-          icon: Icons.search,
-          label: 'Search Messages',
-        ),
-        OptionSheetItem(
-          value: 'room_info',
-          icon: Icons.verified_user_outlined,
-          label: 'Room: $roomCode',
-          subtitle: 'Internal room ID; not enough to join',
-        ),
-        const OptionSheetItem(
-          value: 'theme',
-          icon: Icons.palette_outlined,
-          label: 'Chat Theme',
-          subtitle: 'Wallpaper and bubble colours',
-        ),
-        OptionSheetItem(
-          value: 'disappearing',
-          icon: Icons.timer_outlined,
-          label: 'Disappearing messages',
-          subtitle: _disappearingSubtitle(),
-        ),
-        const OptionSheetItem(
-          value: 'clear',
-          icon: Icons.cleaning_services_outlined,
-          label: 'Clear chat history',
-          destructive: true,
-        ),
-        const OptionSheetItem(
-          value: 're_pair',
-          icon: Icons.link_off,
-          label: 'Unpair this contact',
-          destructive: true,
-        ),
-      ];
+    const OptionSheetItem(
+      value: 'hide',
+      icon: Icons.calculate_outlined,
+      label: 'Quick Hide to Calculator',
+    ),
+    const OptionSheetItem(
+      value: 'search',
+      icon: Icons.search,
+      label: 'Search Messages',
+    ),
+    OptionSheetItem(
+      value: 'room_info',
+      icon: Icons.verified_user_outlined,
+      label: 'Room: $roomCode',
+      subtitle: 'Internal room ID; not enough to join',
+    ),
+    const OptionSheetItem(
+      value: 'theme',
+      icon: Icons.palette_outlined,
+      label: 'Chat Theme',
+      subtitle: 'Wallpaper and bubble colours',
+    ),
+    OptionSheetItem(
+      value: 'disappearing',
+      icon: Icons.timer_outlined,
+      label: 'Disappearing messages',
+      subtitle: _disappearingSubtitle(),
+    ),
+    const OptionSheetItem(
+      value: 'clear',
+      icon: Icons.cleaning_services_outlined,
+      label: 'Clear chat history',
+      destructive: true,
+    ),
+    const OptionSheetItem(
+      value: 're_pair',
+      icon: Icons.link_off,
+      label: 'Unpair this contact',
+      destructive: true,
+    ),
+  ];
 }
 
 /// The theme-picker bottom-sheet content. Stateless: the caller passes the
@@ -87,7 +86,6 @@ class ThemePickerSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final darkMode = MessagingPalette.isDark(context);
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
@@ -255,9 +253,7 @@ class DisappearingOptionsSheet extends StatelessWidget {
                         child: Text(
                           opt.key,
                           style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                color: selected ? chatGreen : null,
-                              ),
+                              ?.copyWith(color: selected ? chatGreen : null),
                         ),
                       ),
                     ],
@@ -349,12 +345,7 @@ class RoomInfoDialog extends StatelessWidget {
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: onClose,
-          child: const Text('CLOSE'),
-        ),
-      ],
+      actions: [TextButton(onPressed: onClose, child: const Text('CLOSE'))],
     );
   }
 }
@@ -380,10 +371,7 @@ class ClearChatConfirmDialog extends StatelessWidget {
         'This will permanently delete all messages in this room for both phones.',
       ),
       actions: [
-        TextButton(
-          onPressed: onCancel,
-          child: const Text('CANCEL'),
-        ),
+        TextButton(onPressed: onCancel, child: const Text('CANCEL')),
         TextButton(
           onPressed: onConfirm,
           child: const Text(
@@ -398,15 +386,15 @@ class ClearChatConfirmDialog extends StatelessWidget {
 
 /// The little grabber every sheet carries, so the sheets read as one family.
 Widget _sheetHandle() => Center(
-      child: Container(
-        width: 40,
-        height: 4,
-        decoration: BoxDecoration(
-          color: Colors.black12,
-          borderRadius: BorderRadius.circular(4),
-        ),
-      ),
-    );
+  child: Container(
+    width: 40,
+    height: 4,
+    decoration: BoxDecoration(
+      color: Colors.black12,
+      borderRadius: BorderRadius.circular(4),
+    ),
+  ),
+);
 
 /// Formats a disappearing duration as `30s`, `5m`, `1h`.
 String _formatDisappearing(int seconds) {
