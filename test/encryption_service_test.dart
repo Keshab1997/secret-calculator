@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:calculator/services/encryption_service.dart';
@@ -74,6 +75,86 @@ void main() {
       final parts = valid.split(':');
       final tampered = '${parts[0]}:AAAA${parts[1].substring(4)}';
       expect(() => service.decrypt(tampered), throwsFormatException);
+    });
+
+    test('room key rotation and reset preserve access boundaries', () {
+      final original = service.encrypt('default-key message');
+      service.setRoomKey('  room-secret  ');
+      final roomCipher = service.encrypt('room message');
+      final sameRoom = EncryptionService.withPassphrase('room-secret');
+      expect(sameRoom.decrypt(roomCipher), 'room message');
+      expect(() => service.decrypt(original), throwsFormatException);
+
+      service.resetKey();
+      expect(service.decrypt(original), 'default-key message');
+      expect(() => service.decrypt(roomCipher), throwsFormatException);
+    });
+
+    test('rejecting an empty room key leaves the current key intact', () {
+      final room = EncryptionService.withPassphrase('existing-room');
+      final cipher = room.encrypt('still accessible');
+      for (final invalid in ['', '   ', '\n\t']) {
+        expect(() => room.setRoomKey(invalid), throwsArgumentError);
+        expect(room.decrypt(cipher), 'still accessible');
+      }
+    });
+
+    test('rejects malformed text payload boundaries', () {
+      final nonce = base64Encode(Uint8List(12));
+      final tag = base64Encode(Uint8List(16));
+      for (final payload in [
+        '',
+        ':',
+        ':$tag',
+        '$nonce:',
+        '$nonce:$tag:extra',
+        '${base64Encode(Uint8List(11))}:$tag',
+        '${base64Encode(Uint8List(13))}:$tag',
+        '$nonce:${base64Encode(Uint8List(15))}',
+      ]) {
+        expect(
+          () => service.decrypt(payload),
+          throwsFormatException,
+          reason: payload,
+        );
+      }
+    });
+
+    test('rejects every truncated media header or authentication tag', () {
+      for (var length = 0; length < 28; length++) {
+        expect(
+          () => service.decryptBytes(Uint8List(length)),
+          throwsFormatException,
+          reason: 'length $length',
+        );
+      }
+      final emptyMedia = service.encryptBytes(Uint8List(0));
+      expect(emptyMedia.length, 28);
+      expect(service.decryptBytes(emptyMedia), isEmpty);
+    });
+
+    test('authenticates nonce, ciphertext and tag for text and media', () {
+      final encrypted = service.encrypt('authenticated message').split(':');
+      final nonce = base64Decode(encrypted[0]);
+      final body = base64Decode(encrypted[1]);
+      nonce[0] ^= 1;
+      expect(
+        () => service.decrypt('${base64Encode(nonce)}:${encrypted[1]}'),
+        throwsFormatException,
+      );
+      for (final index in [0, body.length - 1]) {
+        final changed = Uint8List.fromList(body)..[index] ^= 1;
+        expect(
+          () => service.decrypt('${encrypted[0]}:${base64Encode(changed)}'),
+          throwsFormatException,
+        );
+      }
+
+      final media = service.encryptBytes(Uint8List.fromList([1, 2, 3]));
+      for (final index in [0, 12, media.length - 1]) {
+        final changed = Uint8List.fromList(media)..[index] ^= 1;
+        expect(() => service.decryptBytes(changed), throwsFormatException);
+      }
     });
 
     test('room-specific keys isolate messages between rooms', () {

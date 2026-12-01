@@ -22,6 +22,9 @@ class EncryptionService {
 
   Key _key;
 
+  // Create a fresh cipher for each operation; never share mutable GCM state.
+  Encrypter _createEncrypter() => Encrypter(AES(_key, mode: AESMode.gcm));
+
   /// Number of key bytes (always 32 for AES-256).
   int get keyLengthBytes => _key.length;
 
@@ -51,7 +54,7 @@ class EncryptionService {
     final plaintextBytes = plainText.isEmpty
         ? const <int>[]
         : Encrypted.fromUtf8(plainText).bytes;
-    final encrypter = Encrypter(AES(_key, mode: AESMode.gcm));
+    final encrypter = _createEncrypter();
     final encrypted = encrypter.encryptBytes(plaintextBytes, iv: iv);
     return '${iv.base64}:${encrypted.base64}';
   }
@@ -60,7 +63,7 @@ class EncryptionService {
   /// followed by AES-GCM ciphertext and its 16-byte authentication tag.
   Uint8List encryptBytes(Uint8List plainBytes) {
     final iv = IV.fromSecureRandom(_nonceLengthBytes);
-    final encrypter = Encrypter(AES(_key, mode: AESMode.gcm));
+    final encrypter = _createEncrypter();
     final encrypted = encrypter.encryptBytes(plainBytes, iv: iv);
     return Uint8List.fromList([...iv.bytes, ...encrypted.bytes]);
   }
@@ -73,7 +76,7 @@ class EncryptionService {
     final iv = IV(payload.sublist(0, _nonceLengthBytes));
     final encrypted = Encrypted(payload.sublist(_nonceLengthBytes));
     try {
-      final encrypter = Encrypter(AES(_key, mode: AESMode.gcm));
+      final encrypter = _createEncrypter();
       return Uint8List.fromList(encrypter.decryptBytes(encrypted, iv: iv));
     } catch (error) {
       throw FormatException('Decryption failed: $error');
@@ -105,7 +108,7 @@ class EncryptionService {
         // AES-GCM authentication tag is 16 bytes minimum.
         throw const FormatException('Ciphertext too short.');
       }
-      final encrypter = Encrypter(AES(_key, mode: AESMode.gcm));
+      final encrypter = _createEncrypter();
       return encrypter.decrypt(encrypted, iv: iv);
     } catch (e) {
       if (e is FormatException) rethrow;
